@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cinghio e la Maglia · Livello 2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Bungee&family=Rubik:wght@400;600&display=swap">
+<style>
+  /* Layout: same court-floor maze as level 1, Anto is now the player; comic panel pops over the court. */
+  :root {
+    --bg: #14110f;
+    --floor: #c98a4b;
+    --floor-line: #b07337;
+    --wall: #2b2420;
+    --wall-edge: #3d332d;
+    --orange: #ff7a1a;
+    --text: #f6eee6;
+    --muted: #b8a99b;
+    --win: #3fd17a;
+    --lose: #ff4d5e;
+    --paper: #fffdf6;
+    --ink: #14110f;
+    --display: "Bungee", "Impact", system-ui, sans-serif;
+    --comic: "Bangers", "Impact", system-ui, sans-serif;
+    --body: "Rubik", system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg); color: var(--text); font-family: var(--body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  }
+  .level { margin: 0; font: 400 .8rem var(--display); letter-spacing: .12em; color: var(--muted); }
+  h1 {
+    font-family: var(--display); font-weight: 400; margin: 0;
+    font-size: clamp(1.4rem, 5vw, 2.2rem); color: var(--orange); text-align: center; text-wrap: balance;
+  }
+  .hint { margin: 0; color: var(--muted); font-size: .95rem; text-align: center; max-width: 44ch; }
+  .hint b { color: var(--text); }
+
+  .court {
+    position: relative;
+    width: min(100%, 600px); max-width: 100%;
+    aspect-ratio: var(--cols) / var(--rows);
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-template-rows: repeat(var(--rows), 1fr);
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 0 0 4px var(--wall-edge), 0 18px 40px rgba(0,0,0,.5);
+  }
+  .cell.floor { background: repeating-linear-gradient(90deg, var(--floor) 0 22%, var(--floor-line) 22% 23%); }
+  .cell.wall { background: var(--wall); box-shadow: inset 0 -3px 0 var(--wall-edge); }
+
+  .sprite {
+    position: absolute; left: 0; top: 0;
+    width: calc(100% / var(--cols)); height: calc(100% / var(--rows));
+    display: grid; place-items: center;
+    transition: transform .14s ease-out;
+  }
+  .sprite.round img {
+    width: 92%; height: 92%; object-fit: cover; border-radius: 50%;
+    border: 3px solid var(--text); background: var(--wall);
+  }
+  .sprite .tag {
+    position: absolute; bottom: -2px; font: 600 .62rem/1 var(--body);
+    background: var(--bg); color: var(--text); padding: 2px 5px; border-radius: 4px;
+    text-transform: uppercase; letter-spacing: .06em; pointer-events: none;
+  }
+  .player { z-index: 3; pointer-events: none; }
+  .player img { border-color: var(--orange) !important; }
+  .target { z-index: 2; padding: 0; border: 0; background: none; cursor: pointer; }
+  .target.near::after {
+    content: ""; position: absolute; inset: 2px; border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--win); animation: pulse 1s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .cinghio img { border-color: var(--win) !important; }
+
+  .gira {
+    width: calc(200% / var(--cols)); height: calc(200% / var(--rows));
+    display: block; z-index: 2;
+  }
+  .gira img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; display: block; }
+  .gira .tag { left: 50%; transform: translateX(-50%); }
+  .butt {
+    position: absolute; left: 14%; top: 26%; width: 48%; height: 44%;
+    border: 0; padding: 0; background: transparent; border-radius: 50%; cursor: pointer;
+  }
+  .gira.near .butt { box-shadow: 0 0 0 3px var(--win); animation: pulse 1s ease-in-out infinite; }
+  .gira-body { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; cursor: pointer; }
+
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  .pad {
+    display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(2, 56px); gap: 8px;
+  }
+  .pad button {
+    font: 400 1.4rem var(--display); color: var(--text);
+    background: var(--wall); border: 2px solid var(--wall-edge); border-radius: 12px; cursor: pointer;
+  }
+  .pad button:active { background: var(--orange); }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  #up { grid-column: 2; grid-row: 1; }
+  #left { grid-column: 1; grid-row: 2; }
+  #down { grid-column: 2; grid-row: 2; }
+  #right { grid-column: 3; grid-row: 2; }
+
+  .toast {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 6;
+    background: var(--bg); color: var(--text); padding: 8px 14px; border-radius: 999px;
+    font: 600 .9rem var(--body); white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.4);
+  }
+
+  /* comic panel */
+  .comic {
+    position: absolute; inset: 0; z-index: 8;
+    background:
+      radial-gradient(circle, rgba(20,17,15,.18) 1.2px, transparent 1.6px) 0 0 / 10px 10px,
+      var(--orange);
+    display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 4%;
+    padding: 5%;
+    border: 5px solid var(--ink);
+    animation: zoom .28s cubic-bezier(.2,1.4,.4,1);
+    cursor: pointer;
+  }
+  .comic .who { position: relative; display: grid; place-items: center; }
+  .comic .who img { width: 100%; max-width: 260px; aspect-ratio: 1; object-fit: cover; }
+  .comic.anto .who img { border-radius: 50%; border: 5px solid var(--ink); background: var(--wall); }
+  .comic.gira .who img { object-fit: contain; filter: drop-shadow(4px 4px 0 var(--ink)); }
+  .comic .name {
+    position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%) rotate(-3deg);
+    font: 400 clamp(1rem, 4vw, 1.5rem) var(--comic); letter-spacing: .06em;
+    background: var(--ink); color: var(--paper); padding: 2px 10px;
+  }
+  .bubble {
+    position: relative; background: var(--paper); color: var(--ink);
+    border: 4px solid var(--ink); border-radius: 50% / 42%;
+    padding: 14% 10%;
+    font: 400 clamp(1.05rem, 4.2vw, 1.9rem)/1.1 var(--comic); letter-spacing: .03em;
+    text-align: center; text-wrap: balance;
+    box-shadow: 5px 5px 0 var(--ink);
+  }
+  .bubble::before, .bubble::after {
+    content: ""; position: absolute; top: 58%; width: 0; height: 0;
+    border-style: solid;
+  }
+  .bubble::before { left: -26px; border-width: 14px 30px 14px 0; border-color: transparent var(--ink) transparent transparent; transform: rotate(18deg); }
+  .bubble::after { left: -17px; border-width: 9px 22px 9px 0; border-color: transparent var(--paper) transparent transparent; transform: rotate(18deg); margin-top: 5px; }
+  .comic .close {
+    position: absolute; top: 8px; right: 10px;
+    font: 400 1rem var(--comic); letter-spacing: .05em;
+    background: var(--ink); color: var(--paper); border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  @keyframes zoom { from { transform: scale(.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (max-width: 480px) {
+    .comic { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding: 4% 6%; gap: 2%; }
+    .comic .who img { max-width: 34vw; }
+    .bubble { padding: 8% 8%; }
+    .bubble::before, .bubble::after { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sprite, .comic { transition: none; animation: none; }
+    .target.near::after, .gira.near .butt { animation: none; }
+  }
+
+  .back { color: var(--muted); font-size: .9rem; }
+  .back:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<p class="level">LIVELLO 2</p>
+<h1>Anto in missione</h1>
+<p class="hint">Ora giochi con <b>Anto</b>. Raggiungi <b>Cinghio</b> e cliccaci sopra, oppure vai da <b>Gira</b> e clicca sul suo sedere. Frecce, scorrimento o pulsanti per muoverti.</p>
+
+<div class="court" id="court" aria-label="Labirinto">
+  <button class="sprite round target cinghio" id="cinghio" type="button" aria-label="Cinghio">
+    <img src="cinghio.webp" alt=""><span class="tag">Cinghio</span>
+  </button>
+  <div class="sprite gira" id="gira">
+    <button class="gira-body" id="giraBody" type="button" aria-label="Gira" tabindex="-1"></button>
+    <img src="giraback.png" alt="Gira">
+    <button class="butt" id="butt" type="button" aria-label="Il sedere di Gira"></button>
+    <span class="tag">Gira</span>
+  </div>
+  <div class="sprite round player" id="player">
+    <img src="anto.webp" alt="Anto"><span class="tag">Anto</span>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+  <div class="comic" id="comic" hidden role="dialog" aria-live="polite">
+    <div class="who"><img id="comicImg" alt=""><span class="name" id="comicName"></span></div>
+    <div class="bubble" id="comicText"></div>
+    <button class="close" id="comicClose" type="button">Chiudi ✕</button>
+  </div>
+</div>
+
+<div class="pad">
+  <button id="up" type="button" aria-label="Su">↑</button>
+  <button id="left" type="button" aria-label="Sinistra">←</button>
+  <button id="down" type="button" aria-label="Giù">↓</button>
+  <button id="right" type="button" aria-label="Destra">→</button>
+</div>
+
+<a class="back" href="../">← Torna al livello 1</a>
+
+<script>
+  // # wall, . floor, A Anto (start), C Cinghio, G Gira (2x2 block)
+  const MAP = [
+    "###########",
+    "#A........#",
+    "##.##.###.#",
+    "#....C#...#",
+    "#.###.#.#.#",
+    "#...#...#.#",
+    "###.###.#.#",
+    "#.....#GG.#",
+    "#.###..GG.#",
+    "###########",
+  ];
+  const ROWS = MAP.length, COLS = MAP[0].length;
+  const court = document.getElementById('court');
+  court.style.setProperty('--cols', COLS);
+  court.style.setProperty('--rows', ROWS);
+
+  const $ = id => document.getElementById(id);
+  const player = $('player'), cinghioEl = $('cinghio'), giraEl = $('gira');
+  const comic = $('comic'), toast = $('toast');
+  let start, cinghio, giraCells = [], pos;
+
+  const frag = document.createDocumentFragment();
+  MAP.forEach((row, r) => [...row].forEach((ch, c) => {
+    const d = document.createElement('div');
+    d.className = 'cell ' + (ch === '#' ? 'wall' : 'floor');
+    d.style.gridRow = r + 1; d.style.gridColumn = c + 1;
+    frag.appendChild(d);
+    if (ch === 'A') start = { r, c };
+    if (ch === 'C') cinghio = { r, c };
+    if (ch === 'G') giraCells.push({ r, c });
+  }));
+  court.prepend(frag);
+
+  // translate() percentages are relative to the sprite itself; Gira is 2x2, so halve.
+  const place = (el, p, size = 1) => { el.style.transform = `translate(${p.c * 100 / size}%, ${p.r * 100 / size}%)`; };
+  place(cinghioEl, cinghio);
+  const giraTL = { r: Math.min(...giraCells.map(g => g.r)), c: Math.min(...giraCells.map(g => g.c)) };
+  place(giraEl, giraTL, 2);
+
+  const adjacent = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1;
+  const nearCinghio = () => adjacent(pos, cinghio);
+  const nearGira = () => giraCells.some(g => adjacent(pos, g));
+
+  function refreshNear() {
+    cinghioEl.classList.toggle('near', nearCinghio());
+    giraEl.classList.toggle('near', nearGira());
+  }
+
+  let toastTimer;
+  function say(msg) {
+    toast.textContent = msg; toast.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.hidden = true, 1600);
+  }
+
+  function showComic(kind) {
+    toast.hidden = true;
+    comic.className = 'comic ' + kind;
+    if (kind === 'anto') {
+      $('comicImg').src = 'anto.webp'; $('comicName').textContent = 'Anto';
+      $('comicText').textContent = 'Tu sei la mia via, altro io non ho. Dammi la divisa, io ti implorerò!';
+    } else {
+      $('comicImg').src = 'giraback.png'; $('comicName').textContent = 'Gira';
+      $('comicText').textContent = 'Questa è la tua via, aiiiiiiiiiiii!';
+    }
+    comic.hidden = false;
+    $('comicClose').focus();
+  }
+  function closeComic() { comic.hidden = true; }
+
+  function clickCinghio() {
+    if (!comic.hidden) return;
+    nearCinghio() ? showComic('anto') : say('Troppo lontano! Avvicinati a Cinghio.');
+  }
+  function clickButt() {
+    if (!comic.hidden) return;
+    nearGira() ? showComic('gira') : say('Troppo lontano! Avvicinati a Gira.');
+  }
+
+  cinghioEl.addEventListener('click', clickCinghio);
+  $('butt').addEventListener('click', e => { e.stopPropagation(); clickButt(); });
+  $('giraBody').addEventListener('click', () => {
+    if (!comic.hidden) return;
+    say(nearGira() ? 'Non lì… clicca sul sedere!' : 'Troppo lontano! Avvicinati a Gira.');
+  });
+  comic.addEventListener('click', closeComic);
+
+  function move(dr, dc) {
+    if (!comic.hidden) return;
+    const n = { r: pos.r + dr, c: pos.c + dc };
+    const ch = MAP[n.r]?.[n.c];
+    if (ch === undefined || ch === '#' || ch === 'C' || ch === 'G') return;
+    pos = n; place(player, pos); refreshNear();
+  }
+
+  const DIRS = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+  const KEYS = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+  addEventListener('keydown', e => {
+    if (!comic.hidden) {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeComic(); }
+      return;
+    }
+    const k = KEYS[e.key.toLowerCase()];
+    if (k) { e.preventDefault(); move(...DIRS[k]); return; }
+    if (e.key === 'Enter' || e.key === ' ') {
+      // keyboard shortcut: interact with whoever is next to Anto
+      if (document.activeElement?.tagName === 'BUTTON' && document.activeElement !== document.body) return;
+      e.preventDefault();
+      if (nearCinghio()) showComic('anto');
+      else if (nearGira()) showComic('gira');
+    }
+  });
+  Object.keys(DIRS).forEach(k => $(k).addEventListener('click', () => move(...DIRS[k])));
+
+  let t0 = null;
+  court.addEventListener('touchstart', e => { t0 = e.touches[0]; }, { passive: true });
+  court.addEventListener('touchend', e => {
+    if (!t0) return;
+    const t = e.changedTouches[0], dx = t.clientX - t0.clientX, dy = t.clientY - t0.clientY;
+    t0 = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    if (Math.abs(dx) > Math.abs(dy)) move(0, dx > 0 ? 1 : -1); else move(dy > 0 ? 1 : -1, 0);
+  }, { passive: true });
+
+  pos = { ...start }; place(player, pos); refreshNear();
+</script>
+</body>
+</html>
